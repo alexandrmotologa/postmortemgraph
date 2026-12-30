@@ -1,0 +1,51 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+dist/
+build/
+.turbo/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local databases and logs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+logs/
+data/
+
+# Credentials and temp files
+credentials/
+*.pem
+*.key
+.vercel/
+tmp/
+.tmp/
+qa-screenshots/
+*.tmp.png
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
