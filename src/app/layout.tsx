@@ -56,7 +56,7 @@ export default function RootLayout({
     >
       <body className="font-sans antialiased bg-paper text-ink min-h-screen flex flex-col">
         <NavBar />
-        <main className="flex-1 w-full">
+        <main className="flex-1 w-full min-w-0">
           <ErrorBoundary>{children}</ErrorBoundary>
         </main>
         <footer className="no-print border-t border-rule bg-paper mt-14">

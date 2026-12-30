@@ -193,9 +193,141 @@ export default function ActionsPage() {
           </Link>
         </div>
       ) : (
-        <div className="bg-card border border-rule rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[760px]">
+        <div className="space-y-4">
+          {/* Mobile / tablet card layout (zero horizontal overflow below 1024px) */}
+          <ul className="lg:hidden space-y-3">
+            {items.map((item) => {
+              const rowKey = `${item.incident_id}-${item.id}`;
+              const isEditing = editingKey === rowKey;
+              return (
+                <li
+                  key={`card-${rowKey}`}
+                  className="bg-card border border-rule rounded-lg p-4 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(item)}
+                        className={`ui-badge border cursor-pointer ${
+                          item.status === "DONE"
+                            ? "bg-pine-bg text-pine border-pine/25"
+                            : item.status === "IN_PROGRESS"
+                              ? "bg-slate-blue-bg text-slate-blue border-slate-blue/25"
+                              : "bg-card text-stone border-rule-strong"
+                        }`}
+                      >
+                        {item.status}
+                      </button>
+                      <span className="ui-badge bg-tint text-ink border border-rule">
+                        {item.category}
+                      </span>
+                      <span className="font-mono tabular-nums text-xs font-semibold text-ink">
+                        {item.priority}
+                      </span>
+                    </div>
+                    <span className="font-mono tabular-nums text-xs text-stone">
+                      {item.due_days}d
+                    </span>
+                  </div>
+
+                  {isEditing ? (
+                    <div className="space-y-2">
+                      <input
+                        type="text"
+                        value={draftTitle}
+                        onChange={(e) => setDraftTitle(e.target.value)}
+                        className="w-full rounded-md border border-rule-strong bg-paper px-2.5 py-1.5 text-xs text-ink"
+                      />
+                      <input
+                        type="text"
+                        value={draftOwner}
+                        onChange={(e) => setDraftOwner(e.target.value)}
+                        className="w-full rounded-md border border-rule-strong bg-paper px-2.5 py-1.5 text-xs text-ink"
+                        placeholder="Owner role"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={draftDue}
+                          onChange={(e) => setDraftDue(Number(e.target.value) as 7 | 14 | 30)}
+                          className="rounded-md border border-rule-strong bg-paper px-2 py-1.5 text-xs text-ink"
+                        >
+                          <option value={7}>7 days</option>
+                          <option value={14}>14 days</option>
+                          <option value={30}>30 days</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="ui-btn ui-btn-pine text-xs py-1 px-2.5"
+                          onClick={() => handleSaveEdit(item)}
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          className="ui-btn ui-btn-secondary text-xs py-1 px-2.5"
+                          onClick={() => setEditingKey(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p
+                        className={`text-sm leading-snug ${
+                          item.status === "DONE" ? "line-through text-stone" : "text-ink"
+                        }`}
+                      >
+                        {item.title}
+                      </p>
+                      {item.incident_id && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone">
+                          <span className="font-mono font-semibold">{item.id}</span>
+                          {item.incident_severity && (
+                            <span className="font-mono text-terracotta">{item.incident_severity}</span>
+                          )}
+                          <Link
+                            href={`/report/${encodeURIComponent(item.incident_id)}`}
+                            className="text-slate-blue hover:underline break-words"
+                          >
+                            {item.incident_title}
+                          </Link>
+                        </div>
+                      )}
+                      {item.quality_warning && (
+                        <p className="flex items-start gap-1 text-xs text-amber">
+                          <Warning size={13} weight="bold" className="shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{item.quality_warning}</span>
+                        </p>
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="text-xs text-stone">{item.owner_role}</span>
+                        <button
+                          type="button"
+                          className="ui-btn ui-btn-secondary text-xs py-1 px-2.5"
+                          onClick={() => {
+                            setEditingKey(rowKey);
+                            setDraftTitle(item.title);
+                            setDraftOwner(item.owner_role);
+                            setDraftDue(item.due_days);
+                          }}
+                        >
+                          <PencilSimple size={13} aria-hidden="true" />
+                          <span>Edit<span className="sr-only"> {item.id}</span></span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          {/* Desktop table layout */}
+          <div className="hidden lg:block bg-card border border-rule rounded-lg overflow-hidden">
+          <div className="overflow-x-auto w-full">
+            <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-paper border-b border-rule text-[11px] uppercase tracking-wider text-stone">
                   <th className="py-2.5 px-4 font-medium">Status</th>
@@ -338,6 +470,7 @@ export default function ActionsPage() {
                 })}
               </tbody>
             </table>
+          </div>
           </div>
         </div>
       )}
