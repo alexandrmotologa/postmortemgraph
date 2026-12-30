@@ -19,7 +19,9 @@ export default function ReportPage() {
   const incidentId = params?.id ?? "";
   const [incident, setIncident] = useState<IncidentRecord | null>(null);
   const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [cachedMarkdown, setCachedMarkdown] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function ReportPage() {
         if (active) setIncident(rec);
       } catch (err) {
         if (active) {
-          setErrorMsg(err instanceof Error ? err.message : "Failed to load postmortem report.");
+          setLoadError(err instanceof Error ? err.message : "Failed to load postmortem report.");
         }
       } finally {
         if (active) setLoading(false);
@@ -43,22 +45,32 @@ export default function ReportPage() {
     };
   }, [incidentId]);
 
+  const getMarkdown = async (): Promise<string> => {
+    if (cachedMarkdown !== null) return cachedMarkdown;
+    if (!incident) throw new Error("Report is not loaded.");
+    const md = await fetchIncidentMarkdown(incident.id);
+    setCachedMarkdown(md);
+    return md;
+  };
+
   const handleCopyMarkdown = async () => {
     if (!incident) return;
+    setActionError(null);
     try {
-      const md = await fetchIncidentMarkdown(incident.id);
+      const md = await getMarkdown();
       await navigator.clipboard.writeText(md);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to copy Markdown.");
+      setActionError(err instanceof Error ? err.message : "Failed to copy Markdown to clipboard.");
     }
   };
 
   const handleDownloadMarkdown = async () => {
     if (!incident) return;
+    setActionError(null);
     try {
-      const md = await fetchIncidentMarkdown(incident.id);
+      const md = await getMarkdown();
       const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -69,7 +81,7 @@ export default function ReportPage() {
       link.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to download Markdown.");
+      setActionError(err instanceof Error ? err.message : "Failed to download Markdown.");
     }
   };
 
@@ -81,13 +93,13 @@ export default function ReportPage() {
     );
   }
 
-  if (errorMsg || !incident) {
+  if (loadError || !incident) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-16">
         <div className="bg-card border border-rule rounded-lg p-6">
           <div className="flex items-center gap-2 text-terracotta font-medium mb-2">
             <WarningCircle size={18} weight="bold" aria-hidden="true" />
-            <span>{errorMsg || "Report not found"}</span>
+            <span>{loadError || "Report not found"}</span>
           </div>
           <Link href="/" className="ui-btn ui-btn-secondary mt-3 text-xs">
             <ArrowLeft size={14} aria-hidden="true" />
@@ -101,7 +113,8 @@ export default function ReportPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
       {/* Action bar (hidden when printing) */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div className="no-print space-y-3 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/" className="ui-btn ui-btn-secondary text-xs">
           <ArrowLeft size={14} aria-hidden="true" />
           <span>Back to Studio</span>
@@ -132,6 +145,16 @@ export default function ReportPage() {
             <span>Print / Save PDF</span>
           </button>
         </div>
+        </div>
+        {actionError && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-md border border-terracotta/30 bg-terracotta-bg px-3 py-2 text-xs text-terracotta"
+          >
+            <WarningCircle size={15} weight="bold" className="shrink-0" aria-hidden="true" />
+            <span>{actionError}</span>
+          </div>
+        )}
       </div>
 
       {/* Printable A4 sheet */}

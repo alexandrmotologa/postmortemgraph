@@ -485,6 +485,7 @@ export default function StudioPage() {
           </div>
 
           <TimelineRibbon
+            key={`tl-${activeIncident.id}`}
             timeline={activeIncident.timeline}
             metrics={activeIncident.metrics}
             highlightedEventIds={highlightedEventIds}
@@ -492,6 +493,7 @@ export default function StudioPage() {
           />
 
           <FiveWhysTree
+            key={`why-${activeIncident.id}`}
             whys={activeIncident.whys}
             timeline={activeIncident.timeline}
             activeWhyId={activeWhyId}
@@ -500,6 +502,7 @@ export default function StudioPage() {
           />
 
           <BlamelessBanner
+            key={`blame-${activeIncident.id}`}
             findings={activeIncident.blame_findings}
             onResolve={handleResolveBlame}
           />
@@ -557,7 +560,7 @@ export default function StudioPage() {
             </ul>
           </section>
 
-          <SignOffGate incident={activeIncident} onReview={handleReview} />
+          <SignOffGate key={`gate-${activeIncident.id}`} incident={activeIncident} onReview={handleReview} />
         </div>
       ) : (
         !loadingInit && (

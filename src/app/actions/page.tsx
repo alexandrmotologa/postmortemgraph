@@ -288,12 +288,18 @@ export default function ActionsPage() {
                               {item.title}
                             </p>
                             {item.incident_id && (
-                              <Link
-                                href={`/report/${encodeURIComponent(item.incident_id)}`}
-                                className="text-[11px] text-slate-blue hover:underline mt-0.5 inline-block"
-                              >
-                                {item.incident_title}
-                              </Link>
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-stone">
+                                <span className="font-mono font-semibold">{item.id}</span>
+                                {item.incident_severity && (
+                                  <span className="font-mono text-terracotta">{item.incident_severity}</span>
+                                )}
+                                <Link
+                                  href={`/report/${encodeURIComponent(item.incident_id)}`}
+                                  className="text-slate-blue hover:underline"
+                                >
+                                  {item.incident_title}
+                                </Link>
+                              </div>
                             )}
                             {item.quality_warning && (
                               <p className="mt-1 flex items-start gap-1 text-xs text-amber">
