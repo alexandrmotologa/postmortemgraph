@@ -189,7 +189,7 @@ export function FiveWhysTree({
                         onClick={() => startEdit(node)}
                       >
                         <PencilSimple size={13} aria-hidden="true" />
-                        <span>Edit</span>
+                        <span>Edit<span className="sr-only"> {node.label}</span></span>
                       </button>
                       {isHypothesis && (
                         <button
@@ -199,7 +199,7 @@ export function FiveWhysTree({
                           onClick={() => handleRemove(node.id)}
                         >
                           <Trash size={13} aria-hidden="true" />
-                          <span>Remove</span>
+                          <span>Remove<span className="sr-only"> {node.label}</span></span>
                         </button>
                       )}
                     </div>

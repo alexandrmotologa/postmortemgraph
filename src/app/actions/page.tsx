@@ -323,7 +323,7 @@ export default function ActionsPage() {
                             }}
                           >
                             <PencilSimple size={13} aria-hidden="true" />
-                            <span>Edit</span>
+                            <span>Edit<span className="sr-only"> {item.id}</span></span>
                           </button>
                         )}
                       </td>
