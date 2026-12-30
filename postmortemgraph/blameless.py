@@ -159,5 +159,51 @@ def resolve_blame_finding(
     return updated_findings, updated_whys
 
 
+def rescan_why_blame_findings(
+    existing_findings: list[BlameFinding],
+    whys: list[WhyNode],
+) -> list[BlameFinding]:
+    """Keep transcript findings and rescan Why nodes while preserving matching resolutions."""
+    transcript_findings = [f for f in existing_findings if f.target_type == "TRANSCRIPT"]
+    prior_why_by_key = {
+        (f.target_id, f.original_text): f
+        for f in existing_findings
+        if f.target_type == "WHY_NODE"
+    }
+
+    max_num = 0
+    for f in transcript_findings:
+        if f.id.startswith("BF") and f.id[2:].isdigit():
+            max_num = max(max_num, int(f.id[2:]))
+
+    rescanned_why: list[BlameFinding] = []
+    next_num = max_num + 1
+    for node in whys:
+        for pattern, severity, base_rewrite in _BLAME_RULES:
+            match = pattern.search(node.statement)
+            if not match:
+                continue
+            prior = prior_why_by_key.get((node.id, node.statement))
+            if prior is not None:
+                rescanned_why.append(prior)
+            else:
+                rescanned_why.append(
+                    BlameFinding(
+                        id=f"BF{next_num:02d}",
+                        target_type="WHY_NODE",
+                        target_id=node.id,
+                        original_text=node.statement,
+                        matched_phrase=match.group(0).strip(),
+                        severity=severity,  # type: ignore[arg-type]
+                        suggested_rewrite=_contextualize_rewrite(node.statement, base_rewrite),
+                        status="OPEN",
+                    )
+                )
+                next_num += 1
+            break
+
+    return transcript_findings + rescanned_why
+
+
 def count_open_blame_findings(findings: list[BlameFinding]) -> int:
     return sum(1 for f in findings if f.status == "OPEN")

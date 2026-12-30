@@ -139,7 +139,7 @@ class SQLiteStore:
     def save_incident(self, record: IncidentRecord) -> IncidentRecord:
         row = _record_to_row(record)
         with self._lock, self._connect() as conn:
-            conn.execute(
+            cur = conn.execute(
                 """
                 INSERT INTO postmortemgraph_incidents (
                   id, workspace_id, title, severity, service_name, status, incident_date,
@@ -164,6 +164,7 @@ class SQLiteStore:
                   approved_at=excluded.approved_at,
                   llm_mode=excluded.llm_mode,
                   updated_at=excluded.updated_at
+                WHERE postmortemgraph_incidents.workspace_id = excluded.workspace_id
                 """,
                 (
                     row["id"],
@@ -190,6 +191,8 @@ class SQLiteStore:
                     row["updated_at"],
                 ),
             )
+            if cur.rowcount == 0:
+                raise PermissionError("Incident identifier belongs to a different workspace.")
         return record
 
     def get_incident(self, workspace_id: str, incident_id: str) -> IncidentRecord | None:
@@ -216,6 +219,21 @@ class SQLiteStore:
                 (workspace_id, safe_limit, safe_offset),
             ).fetchall()
         return [_row_to_record(dict(r)) for r in rows], total
+
+    def list_action_rows(self, workspace_id: str, limit: int = 100) -> tuple[list[dict[str, Any]], int, bool]:
+        safe_limit = max(1, min(limit, 500))
+        with self._lock, self._connect() as conn:
+            total = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM postmortemgraph_incidents WHERE workspace_id = ?",
+                    (workspace_id,),
+                ).fetchone()[0]
+            )
+            rows = conn.execute(
+                "SELECT id, title, severity, action_items FROM postmortemgraph_incidents WHERE workspace_id = ? ORDER BY created_at DESC LIMIT ?",
+                (workspace_id, safe_limit),
+            ).fetchall()
+        return [dict(r) for r in rows], total, total > safe_limit
 
     def delete_incident(self, workspace_id: str, incident_id: str) -> bool:
         with self._lock, self._connect() as conn:
@@ -256,6 +274,8 @@ class SupabaseStore:
     def __init__(self, url: str, anon_key: str) -> None:
         self.base_url = url.rstrip("/")
         self.anon_key = anon_key
+        self._fallback_lock = threading.Lock()
+        self._fallback_buckets: dict[str, tuple[float, int]] = {}
 
     def _headers(self, workspace_id: str | None = None, rl_bucket: str | None = None, prefer: str | None = None) -> dict[str, str]:
         headers = {
@@ -321,6 +341,28 @@ class SupabaseStore:
                 total = int(suffix)
         return [_row_to_record(r) for r in rows], total
 
+    def list_action_rows(self, workspace_id: str, limit: int = 100) -> tuple[list[dict[str, Any]], int, bool]:
+        safe_limit = max(1, min(limit, 500))
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(
+                f"{self.base_url}/rest/v1/postmortemgraph_incidents",
+                params={
+                    "select": "id,title,severity,action_items",
+                    "order": "created_at.desc",
+                    "limit": str(safe_limit),
+                },
+                headers=self._headers(workspace_id=workspace_id, prefer="count=exact"),
+            )
+        resp.raise_for_status()
+        rows = resp.json()
+        content_range = resp.headers.get("content-range", "")
+        total = len(rows)
+        if "/" in content_range:
+            suffix = content_range.rsplit("/", 1)[1]
+            if suffix.isdigit():
+                total = int(suffix)
+        return rows, total, total > safe_limit
+
     def delete_incident(self, workspace_id: str, incident_id: str) -> bool:
         with httpx.Client(timeout=10.0) as client:
             resp = client.delete(
@@ -330,6 +372,21 @@ class SupabaseStore:
             )
         resp.raise_for_status()
         return len(resp.json()) > 0
+
+    def _consume_fallback_rate_limit(self, bucket: str, limit: int, window_seconds: int) -> bool:
+        now = time.time()
+        with self._fallback_lock:
+            if len(self._fallback_buckets) > 1024:
+                expired = [k for k, (ws, _) in self._fallback_buckets.items() if (now - ws) >= window_seconds]
+                for k in expired:
+                    del self._fallback_buckets[k]
+            existing = self._fallback_buckets.get(bucket)
+            if not existing or (now - existing[0]) >= window_seconds:
+                self._fallback_buckets[bucket] = (now, 1)
+                return 1 <= limit
+            new_count = existing[1] + 1
+            self._fallback_buckets[bucket] = (existing[0], new_count)
+            return new_count <= limit
 
     def consume_rate_limit(self, bucket: str, limit: int, window_seconds: int = 60) -> bool:
         try:
@@ -343,10 +400,10 @@ class SupabaseStore:
             rows = resp.json()
             if isinstance(rows, list) and rows:
                 return bool(rows[0].get("allowed", False))
-            return True
+            return self._consume_fallback_rate_limit(bucket, limit, window_seconds)
         except Exception as exc:
-            logger.warning("Supabase rate-limit RPC unavailable, allowing request: %s", type(exc).__name__)
-            return True
+            logger.warning("Supabase rate-limit RPC unavailable, using local fallback limiter: %s", type(exc).__name__)
+            return self._consume_fallback_rate_limit(bucket, limit, window_seconds)
 
 
 class PostmortemStore:
@@ -382,11 +439,16 @@ class PostmortemStore:
         category: str | None = None,
         priority: str | None = None,
         status: str | None = None,
-    ) -> list[ActionItem]:
-        incidents, _ = self.list_incidents(workspace_id, limit=100, offset=0)
+        limit: int = 100,
+    ) -> tuple[list[ActionItem], int, bool]:
+        rows, total_incidents, truncated = self.impl.list_action_rows(workspace_id, limit=limit)
         actions: list[ActionItem] = []
-        for inc in incidents:
-            for item in inc.action_items:
+        for row in rows:
+            raw_items = row.get("action_items", [])
+            if isinstance(raw_items, str):
+                raw_items = json.loads(raw_items)
+            for raw_item in raw_items:
+                item = ActionItem.model_validate(raw_item)
                 if category and item.category != category.upper():
                     continue
                 if priority and item.priority != priority.upper():
@@ -396,15 +458,15 @@ class PostmortemStore:
                 actions.append(
                     item.model_copy(
                         update={
-                            "incident_id": inc.id,
-                            "incident_title": inc.title,
-                            "incident_severity": inc.severity,
+                            "incident_id": row["id"],
+                            "incident_title": row["title"],
+                            "incident_severity": row["severity"],
                         }
                     )
                 )
         priority_order = {"P0": 0, "P1": 1, "P2": 2}
         actions.sort(key=lambda a: (a.status == "DONE", priority_order.get(a.priority, 3), a.due_days))
-        return actions
+        return actions, total_incidents, truncated
 
     def consume_rate_limit(self, bucket: str, limit: int, window_seconds: int = 60) -> bool:
         return self.impl.consume_rate_limit(bucket, limit=limit, window_seconds=window_seconds)

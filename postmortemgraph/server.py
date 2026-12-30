@@ -9,13 +9,14 @@ import re
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
+import httpx
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from postmortemgraph import __version__
 from postmortemgraph.actions import evaluate_action_quality
-from postmortemgraph.blameless import resolve_blame_finding
+from postmortemgraph.blameless import rescan_why_blame_findings, resolve_blame_finding
 from postmortemgraph.config import INCIDENT_ID_RE, load_settings, normalize_workspace_id
 from postmortemgraph.exporters import export_actions_csv, export_incident_markdown
 from postmortemgraph.graph import PostmortemEngine
@@ -32,6 +33,7 @@ from postmortemgraph.models import (
 )
 from postmortemgraph.seed import list_seeds
 from postmortemgraph.storage import PostmortemStore
+from postmortemgraph.timeline import is_valid_timezone
 from postmortemgraph.whys import update_why_node
 
 settings = load_settings()
@@ -69,6 +71,30 @@ async def add_security_headers(request: Request, call_next):
     return response
 
 
+@app.exception_handler(PermissionError)
+async def permission_error_handler(request: Request, exc: PermissionError):
+    logger.warning("Permission conflict on %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(status_code=403, content={"detail": "Workspace access conflict."})
+
+
+@app.exception_handler(httpx.HTTPStatusError)
+async def upstream_http_error_handler(request: Request, exc: httpx.HTTPStatusError):
+    status = exc.response.status_code
+    logger.warning("Upstream storage error on %s %s: %s", request.method, request.url.path, status)
+    if status in (400, 403, 404, 409):
+        detail_map = {
+            400: "Storage rejected the request payload.",
+            403: "Workspace access denied by storage policy.",
+            404: "Requested resource was not found in storage.",
+            409: "Storage conflict while saving the record.",
+        }
+        return JSONResponse(status_code=status, content={"detail": detail_map[status]})
+    return JSONResponse(
+        status_code=502,
+        content={"detail": "Upstream storage service returned an error."},
+    )
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logger.error("Unhandled error on %s %s: %s", request.method, request.url.path, type(exc).__name__)
@@ -92,9 +118,18 @@ def _validate_incident_id(incident_id: str) -> str:
     return cleaned
 
 
+def _extract_client_ip(request: Request) -> str:
+    vercel_ip = request.headers.get("x-vercel-forwarded-for", "").split(",")[0].strip()
+    if vercel_ip:
+        return vercel_ip
+    real_ip = request.headers.get("x-real-ip", "").strip()
+    if real_ip:
+        return real_ip
+    return request.client.host if request.client else "unknown"
+
+
 def _enforce_rate_limit(request: Request, scope: str) -> None:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    client_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
+    client_ip = _extract_client_ip(request)
     ip_hash = hashlib.sha256(client_ip.encode("utf-8")).hexdigest()[:16]
     bucket = f"pmg:{scope}:{ip_hash}"
     allowed = store.consume_rate_limit(bucket, limit=settings.rate_limit_per_min, window_seconds=60)
@@ -144,6 +179,11 @@ def analyze_incident(
 ) -> IncidentRecord:
     _enforce_rate_limit(request, "analyze")
     workspace_id = _resolve_workspace(x_workspace_id)
+    if not is_valid_timezone(payload.default_timezone):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported default timezone '{payload.default_timezone}'. Use UTC, EET, CET, EST, PST, an offset like +02:00, or an IANA zone.",
+        )
     if len(payload.raw_transcript) > settings.max_transcript_chars:
         raise HTTPException(
             status_code=400,
@@ -162,6 +202,11 @@ def analyze_incident_stream(
 ) -> StreamingResponse:
     _enforce_rate_limit(request, "analyze")
     workspace_id = _resolve_workspace(x_workspace_id)
+    if not is_valid_timezone(payload.default_timezone):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported default timezone '{payload.default_timezone}'. Use UTC, EET, CET, EST, PST, an offset like +02:00, or an IANA zone.",
+        )
     if len(payload.raw_transcript) > settings.max_transcript_chars:
         raise HTTPException(
             status_code=400,
@@ -231,8 +276,23 @@ def patch_why(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    updated = record.model_copy(update={"whys": updated_whys, "updated_at": _utc_now_iso()})
-    return store.save_incident(updated)
+    rescanned_findings = rescan_why_blame_findings(record.blame_findings, updated_whys)
+    updated = record.model_copy(
+        update={
+            "whys": updated_whys,
+            "blame_findings": rescanned_findings,
+            "updated_at": _utc_now_iso(),
+        }
+    )
+    saved = store.save_incident(updated)
+    engine.sync_thread_state(
+        safe_id,
+        {
+            "whys": [w.model_dump() for w in saved.whys],
+            "blame_findings": [f.model_dump() for f in saved.blame_findings],
+        },
+    )
+    return saved
 
 
 @app.patch("/api/incidents/{incident_id}/blame", response_model=IncidentRecord)
@@ -268,7 +328,15 @@ def patch_blame(
             "updated_at": _utc_now_iso(),
         }
     )
-    return store.save_incident(updated)
+    saved = store.save_incident(updated)
+    engine.sync_thread_state(
+        safe_id,
+        {
+            "whys": [w.model_dump() for w in saved.whys],
+            "blame_findings": [f.model_dump() for f in saved.blame_findings],
+        },
+    )
+    return saved
 
 
 @app.post("/api/incidents/{incident_id}/review", response_model=IncidentRecord)
@@ -354,6 +422,7 @@ def delete_incident(
     deleted = store.delete_incident(workspace_id, safe_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Incident report not found.")
+    engine.forget_thread(safe_id)
     return {"deleted": True}
 
 
@@ -365,8 +434,18 @@ def list_actions(
     x_workspace_id: str | None = Header(default=None, alias="X-Workspace-Id"),
 ) -> ActionListResponse:
     workspace_id = _resolve_workspace(x_workspace_id)
-    items = store.list_actions(workspace_id, category=category, priority=priority, status=status)
-    return ActionListResponse(items=items, total=len(items))
+    items, total_incidents, truncated = store.list_actions(
+        workspace_id,
+        category=category,
+        priority=priority,
+        status=status,
+    )
+    return ActionListResponse(
+        items=items,
+        total=len(items),
+        total_incidents=total_incidents,
+        truncated=truncated,
+    )
 
 
 @app.get("/api/actions/export.csv")
@@ -377,7 +456,7 @@ def export_actions(
     x_workspace_id: str | None = Header(default=None, alias="X-Workspace-Id"),
 ) -> Response:
     workspace_id = _resolve_workspace(x_workspace_id)
-    items = store.list_actions(workspace_id, category=category, priority=priority, status=status)
+    items, _, _ = store.list_actions(workspace_id, category=category, priority=priority, status=status)
     csv_body = export_actions_csv(items)
     return Response(
         content=csv_body,

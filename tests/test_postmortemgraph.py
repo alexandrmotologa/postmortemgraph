@@ -276,3 +276,98 @@ def test_api_end_to_end_with_langgraph_gate_and_workspace_isolation(tmp_path: Pa
     assert client.get(f"/api/incidents/{inc_id}", headers=headers_a).status_code == 404
 
     assert os.path.exists(db_file)
+
+
+def test_regression_why_edit_rescans_blame_and_invalid_tz_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    db_file = tmp_path / "test_reg.db"
+    monkeypatch.setenv("SUPABASE_URL", "")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "")
+    monkeypatch.setenv("POSTMORTEMGRAPH_SQLITE_PATH", str(db_file))
+    monkeypatch.setenv("LLM_API_KEY", "")
+
+    import importlib
+
+    import postmortemgraph.server as server_mod
+    from postmortemgraph.storage import SupabaseStore
+
+    importlib.reload(server_mod)
+    client = TestClient(server_mod.app)
+    ws = {"X-Workspace-Id": "reg-team-01"}
+
+    # Invalid timezone returns 400
+    bad_tz = client.post(
+        "/api/incidents/analyze",
+        headers=ws,
+        json={
+            "title": "Bad TZ test",
+            "severity": "SEV3",
+            "service_name": "api",
+            "incident_date": "2026-12-20",
+            "default_timezone": "EETT",
+            "raw_transcript": "[10:00] @dev: Deployed change\n[10:05] @dev: RESOLVED issue",
+        },
+    )
+    assert bad_tz.status_code == 400
+
+    # Valid run with clean transcript -> no blame findings initially
+    created = client.post(
+        "/api/incidents/analyze",
+        headers=ws,
+        json={
+            "title": "Clean Incident",
+            "severity": "SEV3",
+            "service_name": "api",
+            "incident_date": "2026-12-20",
+            "default_timezone": "UTC",
+            "raw_transcript": "[10:00 UTC] deploy-bot: Deployed config update\n[10:05 UTC] alertmanager: FIRING Api5xxHigh\n[10:12 UTC] deploy-bot: RESOLVED api error rate back to normal",
+        },
+    )
+    assert created.status_code == 201
+    inc = created.json()
+    inc_id = inc["id"]
+    assert inc["blame_findings"] == []
+
+    # Introducing blame language into a Why node triggers a new OPEN finding and blocks approval
+    why_id = inc["whys"][1]["id"]
+    patched = client.patch(
+        f"/api/incidents/{inc_id}/whys",
+        headers=ws,
+        json={
+            "why_id": why_id,
+            "action": "UPDATE",
+            "statement": "Alex forgot to run the staging check before deploy.",
+            "supporting_event_ids": [inc["timeline"][0]["id"]],
+        },
+    )
+    assert patched.status_code == 200
+    assert any(f["target_type"] == "WHY_NODE" and f["status"] == "OPEN" for f in patched.json()["blame_findings"])
+
+    blocked = client.post(
+        f"/api/incidents/{inc_id}/review",
+        headers=ws,
+        json={"decision": "APPROVE", "reviewer_name": "Lead"},
+    )
+    assert blocked.status_code == 409
+
+    # Cross-workspace upsert collision is rejected in SQLiteStore
+    from postmortemgraph.models import IncidentRecord
+
+    other_ws_rec = IncidentRecord.model_validate({**inc, "workspace_id": "other-ws-99"})
+    with pytest.raises(PermissionError):
+        server_mod.store.save_incident(other_ws_rec)
+
+    # SupabaseStore fallback limiter enforces limit when RPC is unreachable
+    sb = SupabaseStore("https://127.0.0.1:9", "invalid-key")
+    assert sb.consume_rate_limit("pmg:test:abc", limit=2, window_seconds=60) is True
+    assert sb.consume_rate_limit("pmg:test:abc", limit=2, window_seconds=60) is True
+    assert sb.consume_rate_limit("pmg:test:abc", limit=2, window_seconds=60) is False
+
+    # Actions endpoint includes pagination/truncation metadata
+    act_resp = client.get("/api/actions", headers=ws)
+    assert act_resp.status_code == 200
+    assert act_resp.json()["truncated"] is False
+    assert act_resp.json()["total_incidents"] == 1
+
+    # Delete evicts thread from MemorySaver
+    assert client.delete(f"/api/incidents/{inc_id}", headers=ws).status_code == 200
+

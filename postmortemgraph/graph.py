@@ -314,6 +314,25 @@ class PostmortemEngine:
         record = self._state_to_record(dict(snapshot.values))
         yield ("completed", record.model_dump())
 
+    def forget_thread(self, incident_id: str) -> None:
+        """Evict a thread checkpoint from MemorySaver to prevent unbounded RAM growth."""
+        try:
+            delete_fn = getattr(self.checkpointer, "delete_thread", None)
+            if callable(delete_fn):
+                delete_fn(incident_id)
+        except Exception:
+            pass
+
+    def sync_thread_state(self, incident_id: str, updates: dict[str, Any]) -> None:
+        """Keep an active in-memory LangGraph checkpoint aligned with DB mutations."""
+        config = {"configurable": {"thread_id": incident_id}}
+        try:
+            existing = self.graph.get_state(config)
+            if existing and existing.next:
+                self.graph.update_state(config, updates)
+        except Exception:
+            pass
+
     def apply_review(
         self,
         incident: IncidentRecord,
@@ -346,6 +365,7 @@ class PostmortemEngine:
             snapshot = self.graph.get_state(config)
             values = dict(snapshot.values)
             new_log = [PipelineStep.model_validate(s) for s in values.get("pipeline_log", [])]
+            self.forget_thread(incident.id)
             return incident.model_copy(
                 update={
                     "status": values.get("status", "APPROVED" if decision == "APPROVE" else "REJECTED"),
@@ -383,6 +403,7 @@ class PostmortemEngine:
                 ),
             )
         )
+        self.forget_thread(incident.id)
         return incident.model_copy(
             update={
                 "status": new_status,

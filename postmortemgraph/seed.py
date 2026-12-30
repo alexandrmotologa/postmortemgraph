@@ -12,7 +12,7 @@ SEED_INCIDENTS: tuple[SeedIncident, ...] = (
         service_name="checkout-api",
         incident_date="2026-12-28",
         default_timezone="UTC",
-        description="Mixed EET/UTC deploy and Slack transcript with 4m detection, 21m mitigation, 38m recovery, one speculative guess, and one blame phrase.",
+        description="Mixed EET/UTC deploy and Slack transcript with 4m detection, 21m rollback (28m alert mitigation), 38m recovery, one speculative guess, and one blame phrase.",
         raw_transcript="\n".join(
             [
                 "[14:02 EET] deploy-bot: Deployed checkout-api v2.18.4 with DB_POOL_MAX raised from 20 to 60 per pod (12 pods)",

@@ -183,3 +183,5 @@ class IncidentListResponse(BaseModel):
 class ActionListResponse(BaseModel):
     items: list[ActionItem]
     total: int
+    total_incidents: int = 0
+    truncated: bool = False

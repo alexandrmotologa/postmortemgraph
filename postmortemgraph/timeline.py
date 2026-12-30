@@ -47,6 +47,25 @@ ACTOR_MESSAGE_RE = re.compile(r"^(?P<actor>@[a-zA-Z0-9_.-]+|[a-zA-Z0-9][a-zA-Z0-
 ACTION_LINE_RE = re.compile(r"^\s*(?:ACTION|TODO|FOLLOW[- ]?UP)\s*:\s*(.+)$", re.IGNORECASE)
 
 
+def is_valid_timezone(name: str | None) -> bool:
+    """Return True if name is a supported abbreviation, offset, or IANA zone."""
+    if not name:
+        return False
+    cleaned = name.strip().upper()
+    if cleaned in TZ_OFFSETS:
+        return True
+    offset_match = re.match(r"^(?:UTC)?([+-])(\d{1,2})(?::?(\d{2}))?$", cleaned)
+    if offset_match:
+        hours = int(offset_match.group(2))
+        minutes = int(offset_match.group(3) or "0")
+        return hours <= 14 and minutes < 60
+    try:
+        ZoneInfo(name.strip())
+        return True
+    except ZoneInfoNotFoundError:
+        return False
+
+
 def resolve_tz(name: str | None) -> tuple[tzinfo, str]:
     """Resolve a timezone abbreviation, offset, or IANA name into tzinfo."""
     if not name:
@@ -236,6 +255,10 @@ def parse_timeline(
     parsed_events: list[TimelineEvent] = []
     warnings: list[str] = []
     skipped_lines = 0
+
+    if not is_valid_timezone(default_timezone):
+        warnings.append(f"Unrecognized default timezone '{default_timezone}'; fell back to UTC.")
+        default_timezone = "UTC"
 
     for line_no, raw_line in enumerate(raw_transcript.splitlines(), start=1):
         stripped = raw_line.strip()
