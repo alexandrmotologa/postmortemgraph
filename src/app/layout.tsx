@@ -29,6 +29,19 @@ export const metadata: Metadata = {
   title: "postmortemgraph | Blameless Postmortem & 5-Whys Studio",
   description:
     "Normalize mixed incident timelines to UTC, compute MTTD/MTTM/MTTR, verify 5-Whys causal claims against real logs, scan blame language, and export A4 postmortem reports.",
+  openGraph: {
+    title: "postmortemgraph | Blameless Postmortem & 5-Whys Studio",
+    description:
+      "Evidence-grounded blameless postmortem agent with UTC timeline normalization, MTTD/MTTM/MTTR metrics, blame-language scanner, and A4/Markdown export.",
+    type: "website",
+    siteName: "postmortemgraph",
+  },
+  twitter: {
+    card: "summary",
+    title: "postmortemgraph | Blameless Postmortem & 5-Whys Studio",
+    description:
+      "Normalize mixed incident timelines to UTC, verify 5-Whys causal claims, rewrite blame language, and export A4 postmortems.",
+  },
 };
 
 export default function RootLayout({
