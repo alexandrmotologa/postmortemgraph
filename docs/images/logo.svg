@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle-clip">
+      <rect x="24" y="24" width="976" height="976" rx="220" />
+    </clipPath>
+    <linearGradient id="amber-eye" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#c2410c"/>
+    </linearGradient>
+    <linearGradient id="beak-left" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9ca3af"/>
+      <stop offset="100%" stop-color="#57534e"/>
+    </linearGradient>
+    <linearGradient id="beak-right" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6b7280"/>
+      <stop offset="100%" stop-color="#3a3632"/>
+    </linearGradient>
+    <filter id="soft-shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#1c1b19" flood-opacity="0.14"/>
+    </filter>
+  </defs>
+
+  <rect x="24" y="24" width="976" height="976" rx="220" fill="#fbfbf9" stroke="#e6e4dd" stroke-width="8" />
+
+  <g clip-path="url(#squircle-clip)">
+    <g transform="translate(512, 512)" filter="url(#soft-shadow)">
+      <!-- Hexagonal Architectural Gateway -->
+      <polygon points="0,-390 338,-195 338,195 0,390 -338,195 -338,-195"
+               fill="none" stroke="#1c1b19" stroke-width="38" stroke-linejoin="round" />
+      <polygon points="0,-352 305,-176 305,176 0,352 -305,176 -305,-176"
+               fill="none" stroke="#c2410c" stroke-width="4.5" opacity="0.48" stroke-dasharray="16, 12" />
+
+      <!-- 100% Watertight Solid Base Silhouette (Ravens swept shoulders & crown) -->
+      <path d="
+        M 0,-272
+        L 84,-226
+        L 118,-148
+        L 106,-78
+        L 262,16
+        L 286,112
+        L 218,170
+        L 234,218
+        L 154,234
+        L 128,284
+        L 48,266
+        L 0,316
+        L -48,266
+        L -128,284
+        L -154,234
+        L -234,218
+        L -218,170
+        L -286,112
+        L -262,16
+        L -106,-78
+        L -118,-148
+        L -84,-226
+        Z" fill="#181715" />
+
+      <!-- Sharp Swept Wing Shoulders (Feather Tiers echoing 5-Whys branching) -->
+      <!-- Left wing -->
+      <polygon points="-106,-78 -262,16 -178,44 -86,-28" fill="#3f3b36"/>
+      <polygon points="-262,16 -286,112 -198,96 -178,44" fill="#2c2926"/>
+      <polygon points="-286,112 -218,170 -150,124 -198,96" fill="#47423c"/>
+      <polygon points="-218,170 -234,218 -154,234 -150,124" fill="#292524"/>
+      <polygon points="-178,44 -198,96 -112,86 -86,-28" fill="#33302c"/>
+      <polygon points="-198,96 -150,124 -94,158 -112,86" fill="#1f1d1b"/>
+      <polygon points="-150,124 -154,234 -128,284 -94,158" fill="#37332f"/>
+      <!-- Right wing -->
+      <polygon points="106,-78 262,16 178,44 86,-28" fill="#2e2b27"/>
+      <polygon points="262,16 286,112 198,96 178,44" fill="#1f1d1b"/>
+      <polygon points="286,112 218,170 150,124 198,96" fill="#33302c"/>
+      <polygon points="218,170 234,218 154,234 150,124" fill="#1c1917"/>
+      <polygon points="178,44 198,96 112,86 86,-28" fill="#262321"/>
+      <polygon points="198,96 150,124 94,158 112,86" fill="#161413"/>
+      <polygon points="150,124 154,234 128,284 94,158" fill="#292524"/>
+
+      <!-- Sculpted Chest Armor & Causal V-Chevron -->
+      <polygon points="-86,-28 -112,86 -36,114 -44,12" fill="#4f4a44"/>
+      <polygon points="86,-28 112,86 36,114 44,12" fill="#322f2b"/>
+      <polygon points="-112,86 -94,158 -36,188 -36,114" fill="#2c2926"/>
+      <polygon points="112,86 94,158 36,188 36,114" fill="#1d1b19"/>
+      <polygon points="-94,158 -128,284 -48,266 -36,188" fill="#44403c"/>
+      <polygon points="94,158 128,284 48,266 36,188" fill="#2a2724"/>
+      <polygon points="-36,114 0,96 36,114 0,224" fill="#24211f"/>
+      <polygon points="-36,188 -48,266 0,316 0,224" fill="#33302c"/>
+      <polygon points="36,188 48,266 0,316 0,224" fill="#1f1d1b"/>
+
+      <!-- Crisp Pine Evidence Diamond on Chest -->
+      <polygon points="0,136 -28,168 0,200 28,168" fill="#16a34a"/>
+      <polygon points="0,136 28,168 0,200" fill="#15803d"/>
+
+      <!-- Angular Raven Skull & Swept Brow Crest -->
+      <polygon points="0,-272 -84,-226 -42,-162 0,-182" fill="#4b4640"/>
+      <polygon points="0,-272 84,-226 42,-162 0,-182" fill="#33302c"/>
+      <polygon points="-84,-226 -118,-148 -68,-132 -42,-162" fill="#36322e"/>
+      <polygon points="84,-226 118,-148 68,-132 42,-162" fill="#22201e"/>
+      <polygon points="0,-182 -42,-162 -36,-106 0,-122" fill="#57534e"/>
+      <polygon points="0,-182 42,-162 36,-106 0,-122" fill="#3b3733"/>
+
+      <!-- Cheek & Orbital Planes -->
+      <polygon points="-118,-148 -106,-78 -44,-54 -68,-132" fill="#292524"/>
+      <polygon points="118,-148 106,-78 44,-54 68,-132" fill="#1b1917"/>
+      <polygon points="-106,-78 -86,-28 -44,12 -44,-54" fill="#33302c"/>
+      <polygon points="106,-78 86,-28 44,12 44,-54" fill="#211f1d"/>
+
+      <!-- Sharp Almond Eyes (Intelligent angled hawk/raven gaze, no boxy pupils) -->
+      <polygon points="-96,-132 -42,-106 -52,-88 -92,-108" fill="url(#amber-eye)"/>
+      <polygon points="-76,-116 -64,-108 -68,-98 -80,-106" fill="#181715"/>
+      <polygon points="96,-132 42,-106 52,-88 92,-108" fill="url(#amber-eye)"/>
+      <polygon points="76,-116 64,-108 68,-98 80,-106" fill="#181715"/>
+      <!-- Tiny crisp brow highlight -->
+      <polygon points="-100,-138 -38,-110 -42,-104 -102,-130" fill="#181715"/>
+      <polygon points="100,-138 38,-110 42,-104 102,-130" fill="#181715"/>
+
+      <!-- Sculpted Raven Beak (Sharp tapering ridge, warm titanium-slate) -->
+      <polygon points="0,-122 -36,-106 -44,-54 0,16" fill="url(#beak-left)"/>
+      <polygon points="0,-122 36,-106 44,-54 0,16" fill="url(#beak-right)"/>
+      <polygon points="-44,-54 -22,20 0,88 0,16" fill="#78716c"/>
+      <polygon points="44,-54 22,20 0,88 0,16" fill="#44403c"/>
+      <polygon points="0,-120 -6,-92 0,84 6,-92" fill="#e7e5e4" opacity="0.28"/>
+    </g>
+  </g>
+</svg>
